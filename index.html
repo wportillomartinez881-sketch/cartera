@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Simulador de Créditos - Integra Unión</title>
+<style>
+body{font-family:Arial,sans-serif;background:#f4f4f4;padding:20px}
+.container{max-width:1000px;margin:auto;background:#fff;padding:25px;border-radius:10px;box-shadow:0 0 10px rgba(0,0,0,.1)}
+input,select,button{width:100%;padding:10px;margin:6px 0 12px;box-sizing:border-box}
+button{background:#0d6efd;color:white;border:none;border-radius:5px;cursor:pointer;font-size:16px;font-weight:bold;}
+button:hover{background:#0b5ed7}
+.resultado{overflow-x:auto}
+table{border-collapse:collapse;width:100%}
+th,td{border:1px solid #ccc;padding:6px;text-align:center}
+th {background-color:#f8f9fa}
+canvas{margin-top:20px}
+.info-card {background:#e9ecef;padding:15px;margin-bottom:15px;border-radius:5px;font-size:14px;display:none;}
+.info-card h3 {margin-top:0;margin-bottom:10px;color:#0d6efd;}
+.info-card p {margin:5px 0;}
+.seccion-activo {background:#fdfdfd;border:1px solid #ddd;padding:15px;border-radius:5px;margin-bottom:15px;display:none;}
+</style>
+</head>
+<body>
+<div class="container">
+<h1>Simulador de Créditos</h1>
+
+<label>Tipo de crédito</label>
+<select id="credito" onchange="actualizarCredito()">
+<option value="" disabled selected>Seleccione un crédito...</option>
+<option value="vivienda">Integra Hogar</option>
+<option value="vehiculoNuevo">Integra Estrena</option>
+<option value="vehiculoUsado">Integra Camino</option>
+<option value="personal">Integra Crece</option>
+<option value="legado">Integra Legado</option>
+<option value="impulso">Integra Impulso</option>
+<option value="origen">Integra Origen</option>
+</select>
+
+<div id="infoCredito" class="info-card"></div>
+
+<div id="seccionVehiculo" class="seccion-activo">
+<label>Valor del vehículo</label>
+<input type="number" id="valorVehiculo" oninput="actualizarCredito()">
+<div id="datosVehiculo"></div>
+</div>
+
+<div id="seccionVivienda" class="seccion-activo">
+<label>Valor de la vivienda</label>
+<input type="number" id="valorVivienda" oninput="actualizarCredito()">
+<div id="datosVivienda"></div>
+</div>
+
+<label>Monto solicitado</label>
+<input type="number" id="monto">
+
+<label>Plazo (meses)</label>
+<input type="number" id="plazo">
+
+<button onclick="calcular()">Calcular</button>
+
+<div id="resultado" class="resultado"></div>
+<canvas id="grafica"></canvas>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+const creditos = {
+    personal: {
+        nombre: "Integra Crece",
+        minMonto: 5000, maxMonto: 20000,
+        minPlazo: 1, maxPlazo: 96,
+        tasa: 0.023, comision: 0.025, seguro: 0.02, iva: 0.13,
+        descMonto: "$5,000 - $20,000", descPlazo: "Hasta 8 años (84 a 96 meses)",
+        descTasa: "2.30% mensual (27% anual)", descSeguro: "2.00% mensual sobre saldo", descComision: "2.5%"
+    },
+    origen: {
+        nombre: "Integra Origen",
+        minMonto: 300, maxMonto: 3500,
+        minPlazo: 1, maxPlazo: 18,
+        tasa: 0.024, comision: 0.035, seguro: 0.009, iva: 0.13,
+        descMonto: "$300 - $3,500", descPlazo: "Hasta 18 meses",
+        descTasa: "2.40% mensual", descSeguro: "0.90% mensual sobre saldo", descComision: "3.5%"
+    },
+    impulso: {
+        nombre: "Integra Impulso",
+        minMonto: 1000, maxMonto: 10000,
+        minPlazo: 6, maxPlazo: 40,
+        tasa: 0.02, comision: 0.035, seguro: 0.007, iva: 0.13,
+        descMonto: "$1,000 - $10,000", descPlazo: "6 a 40 meses",
+        descTasa: "2.00% mensual", descSeguro: "0.70% mensual sobre saldo", descComision: "3.5%"
+    },
+    legado: {
+        nombre: "Integra Legado",
+        minMonto: 10000, maxMonto: 20000,
+        minPlazo: 12, maxPlazo: 48,
+        tasa: 0.015, comision: 0.025, seguro: 0.006, iva: 0.13,
+        descMonto: "$10,000 - $20,000", descPlazo: "12 a 48 meses",
+        descTasa: "1.50% mensual", descSeguro: "0.60% mensual sobre saldo", descComision: "2.5%"
+    },
+    vehiculoNuevo: {
+        nombre: "Integra Estrena",
+        minMonto: 0, maxMonto: Infinity, 
+        minPlazo: 12, maxPlazo: 84,
+        tasa: 0.01, comision: 0.025, seguroVehiculo: 0.025/12, seguroDeuda: 0.0008, iva: 0.13,
+        descMonto: "Hasta 90% del valor del vehículo", descPlazo: "12 a 84 meses",
+        descTasa: "1.00% mensual", descSeguro: "0.08% mensual (deuda) + 2.50% anual (vehículo)", descComision: "2.5%"
+    },
+    vehiculoUsado: {
+        nombre: "Integra Camino",
+        minMonto: 0, maxMonto: Infinity,
+        minPlazo: 12, maxPlazo: 60,
+        tasa: 0.0135, comision: 0.035, seguroVehiculo: 0.03/12, seguroDeuda: 0.001, iva: 0.13,
+        descMonto: "Hasta 80% del valor del vehículo", descPlazo: "12 a 60 meses",
+        descTasa: "1.35% mensual", descSeguro: "0.10% mensual (deuda) + 3.00% anual (vehículo)", descComision: "3.5%"
+    },
+    vivienda: {
+        nombre: "Integra Hogar",
+        minMonto: 0, maxMonto: Infinity,
+        minPlazo: 36, maxPlazo: 180,
+        tasa: 0.009, comision: 0.02, seguroDeuda: 0.0005, seguroInmueble: 0.003/12, iva: 0.13,
+        descMonto: "Hasta 80% del valor de la vivienda", descPlazo: "36 a 180 meses",
+        descTasa: "0.90% mensual", descSeguro: "0.05% mensual (deuda) + 0.30% anual (inmueble)", descComision: "2.0%"
+    }
+};
+
+function actualizarCredito(){
+    const tipo = document.getElementById("credito").value;
+    if(!tipo) return;
+
+    const info = creditos[tipo];
+    const infoCard = document.getElementById("infoCredito");
+    
+    // Mostrar tarjeta informativa
+    infoCard.style.display = "block";
+    infoCard.innerHTML = `
+        <h3>${info.nombre}</h3>
+        <p><b>Monto permitido:</b> ${info.descMonto}</p>
+        <p><b>Plazo permitido:</b> ${info.descPlazo}</p>
+        <p><b>Tasa de interés:</b> ${info.descTasa}</p>
+        <p><b>Seguro:</b> ${info.descSeguro}</p>
+        <p><b>Comisión:</b> ${info.descComision}</p>
+    `;
+
+    const secVehiculo = document.getElementById("seccionVehiculo");
+    const secVivienda = document.getElementById("seccionVivienda");
+    const valorVehiculo = parseFloat(document.getElementById("valorVehiculo").value) || 0;
+    const valorVivienda = parseFloat(document.getElementById("valorVivienda").value) || 0;
+
+    // Resetear visibilidad
+    secVehiculo.style.display = "none";
+    secVivienda.style.display = "none";
+
+    // Lógica Vehículos
+    if(tipo === "vehiculoNuevo"){
+        secVehiculo.style.display = "block";
+        document.getElementById("datosVehiculo").innerHTML = `
+            <p><b>Prima mínima (10%):</b> $${(valorVehiculo * 0.10).toFixed(2)}</p>
+            <p><b>Máximo financiable (90%):</b> $${(valorVehiculo * 0.90).toFixed(2)}</p>`;
+    }
+    else if(tipo === "vehiculoUsado"){
+        secVehiculo.style.display = "block";
+        document.getElementById("datosVehiculo").innerHTML = `
+            <p><b>Prima mínima (20%):</b> $${(valorVehiculo * 0.20).toFixed(2)}</p>
+            <p><b>Máximo financiable (80%):</b> $${(valorVehiculo * 0.80).toFixed(2)}</p>`;
+    }
+    // Lógica Vivienda
+    else if(tipo === "vivienda"){
+        secVivienda.style.display = "block";
+        document.getElementById("datosVivienda").innerHTML = `
+            <p><b>Prima mínima (20%):</b> $${(valorVivienda * 0.20).toFixed(2)}</p>
+            <p><b>Máximo financiable (80%):</b> $${(valorVivienda * 0.80).toFixed(2)}</p>`;
+    }
+}
+
+function calcular(){
+    const tipo = document.getElementById("credito").value;
+    if(!tipo) { alert("Por favor seleccione un tipo de crédito."); return; }
+
+    const monto = parseFloat(document.getElementById("monto").value);
+    const plazo = parseInt(document.getElementById("plazo").value);
+    const valorVehiculo = parseFloat(document.getElementById("valorVehiculo").value) || 0;
+    const valorVivienda = parseFloat(document.getElementById("valorVivienda").value) || 0;
+
+    if(!monto || !plazo) { alert("Ingrese un monto y un plazo válidos."); return; }
+
+    const c = creditos[tipo];
+
+    // Validaciones de Monto Fijo
+    if(c.minMonto > 0 && (monto < c.minMonto || monto > c.maxMonto)){
+        alert(`Para ${c.nombre}, el monto debe estar entre $${c.minMonto} y $${c.maxMonto}.`);
+        return;
+    }
+
+    // Validaciones de Plazo
+    if(plazo < c.minPlazo || plazo > c.maxPlazo){
+        alert(`Para ${c.nombre}, el plazo permitido es de ${c.minPlazo} a ${c.maxPlazo} meses.`);
+        return;
+    }
+
+    // Validaciones de Financiamiento Máximo
+    if(tipo === "vehiculoNuevo" && monto > valorVehiculo * 0.90){
+        alert("El monto supera el 90% financiable del valor del vehículo."); return;
+    }
+    if(tipo === "vehiculoUsado" && monto > valorVehiculo * 0.80){
+        alert("El monto supera el 80% financiable del valor del vehículo."); return;
+    }
+    if(tipo === "vivienda" && monto > valorVivienda * 0.80){
+        alert("El monto supera el 80% financiable del valor de la vivienda."); return;
+    }
+    if((tipo === "vehiculoNuevo" || tipo === "vehiculoUsado") && valorVehiculo <= 0){
+        alert("Ingrese un valor de vehículo válido."); return;
+    }
+    if(tipo === "vivienda" && valorVivienda <= 0){
+        alert("Ingrese un valor de vivienda válido."); return;
+    }
+
+    let saldo = monto;
+    const cuotaBase = (monto * c.tasa * Math.pow(1 + c.tasa, plazo)) / (Math.pow(1 + c.tasa, plazo) - 1);
+    const comision = monto * c.comision;
+
+    let totalIntereses = 0, totalSeguros = 0, totalIVA = 0, totalPagado = 0;
+    let labels = [], datos = [];
+
+    let tabla = `<table><tr><th>Mes</th><th>Capital</th><th>Interés</th><th>Seguro</th><th>IVA</th><th>Cuota</th><th>Saldo</th></tr>`;
+
+    for(let i = 1; i <= plazo; i++){
+        let interes = saldo * c.tasa;
+        let seguro = 0;
+
+        if(c.seguroDeuda) seguro += saldo * c.seguroDeuda;
+        if(c.seguro) seguro += saldo * c.seguro;
+        if(c.seguroVehiculo) seguro += valorVehiculo * c.seguroVehiculo;
+        if(c.seguroInmueble) seguro += valorVivienda * c.seguroInmueble;
+
+        let iva = (interes + seguro) * (c.iva || 0);
+        let capital = cuotaBase - interes;
+        
+        saldo -= capital;
+        if(saldo < 0.01) saldo = 0; // Redondeo preventivo
+
+        let cuotaTotal = capital + interes + seguro + iva;
+
+        totalIntereses += interes;
+        totalSeguros += seguro;
+        totalIVA += iva;
+        totalPagado += cuotaTotal;
+
+        labels.push("Mes " + i);
+        datos.push(saldo);
+
+        tabla += `<tr>
+        <td>${i}</td>
+        <td>$${capital.toFixed(2)}</td>
+        <td>$${interes.toFixed(2)}</td>
+        <td>$${seguro.toFixed(2)}</td>
+        <td>$${iva.toFixed(2)}</td>
+        <td>$${cuotaTotal.toFixed(2)}</td>
+        <td>$${saldo.toFixed(2)}</td>
+        </tr>`;
+    }
+    tabla += "</table>";
+
+    let resumen = "<h2>Resumen Financiero</h2>";
+
+    if(tipo === "vehiculoNuevo" || tipo === "vehiculoUsado"){
+        let prima = (tipo === "vehiculoNuevo") ? valorVehiculo * 0.10 : valorVehiculo * 0.20;
+        resumen += `<p><b>Valor del vehículo:</b> $${valorVehiculo.toFixed(2)}</p>
+        <p><b>Prima requerida:</b> $${prima.toFixed(2)}</p>
+        <p><b>Monto financiado:</b> $${monto.toFixed(2)}</p>`;
+    } else if (tipo === "vivienda"){
+        let prima = valorVivienda * 0.20;
+        resumen += `<p><b>Valor de la vivienda:</b> $${valorVivienda.toFixed(2)}</p>
+        <p><b>Prima requerida:</b> $${prima.toFixed(2)}</p>
+        <p><b>Monto financiado:</b> $${monto.toFixed(2)}</p>`;
+    }
+
+    resumen += `<p><b>Comisión por desembolso:</b> $${comision.toFixed(2)}</p>
+    <p><b>Total intereses:</b> $${totalIntereses.toFixed(2)}</p>
+    <p><b>Total seguros:</b> $${totalSeguros.toFixed(2)}</p>
+    <p><b>Total IVA:</b> $${totalIVA.toFixed(2)}</p>
+    <p><b>Total pagado (sin comisión):</b> $${totalPagado.toFixed(2)}</p><hr>`;
+
+    document.getElementById("resultado").innerHTML = resumen + tabla;
+
+    const ctx = document.getElementById("grafica");
+    if(window.miGrafica) window.miGrafica.destroy();
+
+    window.miGrafica = new Chart(ctx, {
+        type: "line",
+        data: {
+            labels: labels,
+            datasets: [{label: "Saldo del crédito", data: datos, borderWidth: 2, borderColor: '#0d6efd', backgroundColor: 'rgba(13, 110, 253, 0.1)', fill: true}]
+        },
+        options: {responsive: true}
+    });
+}
+</script>
+</body>
+</html>
